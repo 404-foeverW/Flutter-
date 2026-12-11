@@ -107,3 +107,194 @@ abstract class SliverPersistentHeaderDelegate {
 }
 ```
 # 自定义 Sliver
+## Sliver 布局协议
+
+Sliver 的布局协议如下：
+
+1. Viewport 将当前布局和配置信息通过 SliverConstraints 传递给 Sliver。
+2. Sliver 确定自身的位置、绘制等信息，保存在 geometry 中（一个 SliverGeometry 类型的对象）。
+3. **Viewport 读取 geometry 中的信息来对 Sliver 进行布局和绘制**。
+
+SliverConstraints的定义：
+```dart
+class SliverConstraints extends Constraints {
+    //主轴方向
+    AxisDirection? axisDirection;
+    //Sliver 沿着主轴从列表的哪个方向插入？枚举类型，正向或反向
+    GrowthDirection? growthDirection;
+    //用户滑动方向
+    ScrollDirection? userScrollDirection;
+    //当前Sliver理论上（可能会固定在顶部）已经滑出可视区域的总偏移
+    double? scrollOffset;
+    //当前Sliver之前的Sliver占据的总高度，因为列表是懒加载，如果不能预估时，该值为double.infinity
+    double? precedingScrollExtent;
+    //上一个 sliver 覆盖当前 sliver 的长度（重叠部分的长度），通常在 sliver 是 pinned/floating
+    //或者处于列表头尾时有效，当可滚动组件支持弹性拉伸时，向上或向下的偏移量。
+    double? overlap;
+    //当前Sliver在Viewport中的最大可以绘制的区域。
+    //绘制如果超过该区域会比较低效（因为不会显示）
+    double? remainingPaintExtent;
+    //纵轴的长度；如果列表滚动方向是垂直方向，则表示列表宽度。
+    double? crossAxisExtent;
+    //纵轴方向
+    AxisDirection? crossAxisDirection;
+    //Viewport在主轴方向的长度；如果列表滚动方向是垂直方向，则表示列表高度。
+    double? viewportMainAxisExtent;
+    //Viewport 预渲染区域的起点[-Viewport.cacheExtent, 0]
+    double? cacheOrigin;
+    //Viewport加载区域的长度，范围:
+    //[viewportMainAxisExtent,viewportMainAxisExtent + Viewport.cacheExtent*2]
+    double? remainingCacheExtent;
+}
+```
+
+SliverGeometry的定义：
+```dart
+const SliverGeometry({
+  //Sliver在主轴方向预估长度，大多数情况是固定值，用于计算sliverConstraints.scrollOffset
+  this.scrollExtent = 0.0, 
+  this.paintExtent = 0.0, // 可视区域中的绘制长度
+  this.paintOrigin = 0.0, // 绘制的坐标原点，相对于自身布局位置
+  //在 Viewport中占用的长度；如果列表滚动方向是垂直方向，则表示列表高度。
+  //范围[0,paintExtent]
+  double? layoutExtent, 
+  this.maxPaintExtent = 0.0,//最大绘制长度
+  this.maxScrollObstructionExtent = 0.0,
+  double? hitTestExtent, // 点击测试的范围
+  bool? visible,// 是否显示
+  //是否会溢出Viewport，如果为true，Viewport便会裁剪
+  this.hasVisualOverflow = false,
+  //scrollExtent的修正值：layoutExtent变化后，为了防止sliver突然跳动（应用新的layoutExtent）
+  //可以先进行修正，具体的作用在后面 SliverFlexibleHeader 示例中会介绍。
+  this.scrollOffsetCorrection,
+  double? cacheExtent, // 在预渲染区域中占据的长度
+}) 
+```
+
+Sliver布局模型和盒布局模型的布局流程基本相同：父组件告诉子组件约束信息 > 子组件根据父组件的约束确定自生大小 > 父组件获得子组件大小调整其位置。不同是：
+
+1. 父组件传递给子组件的约束信息不同。盒模型传递的是 BoxConstraints，而 Sliver 传递的是 SliverConstraints。
+2. 描述子组件布局信息的对象不同。盒模型的布局信息通过 Size 和 offset描述 ，而 Sliver的是通过 SliverGeometry 描述。
+3. 布局的起点不同。Sliver布局的起点一般是Viewport ，而盒模型布局的起点可以是任意的组件。
+## 自定义Sliver标准流程
+### 三层结构
+
+```
+StatelessWidget，对外暴露
+  └── SingleChildRenderObjectWidget，桥接层
+        └── RenderSliverSingleBoxAdapter，渲染核心
+              └── LayoutBuilder（child，通过自定义约束拿到相关信息）
+```
+
+| 层            | 职责                                                             |
+| ------------ | -------------------------------------------------------------- |
+| **Widget 层** | 接收参数，构建 child                                                  |
+| **桥接层**      | `createRenderObject` 创建 RenderObject，`updateRenderObject` 同步属性 |
+| **渲染层**      | 实现 `performLayout`，计算 `SliverGeometry`                         |
+### SingleChildRenderObjectWidget
+
+Flutter渲染层的一个抽象基类(该类继承了RenderObjectWidget)，专门用于**只有一个子节点**的自定义渲染组件。
+```dart
+abstract class SingleChildRenderObjectWidget extends RenderObjectWidget {
+  const SingleChildRenderObjectWidget({super.key, this.child});
+
+  final Widget? child;
+
+  @override
+  SingleChildRenderObjectElement createElement() => SingleChildRenderObjectElement(this);
+
+}
+```
+#### widget层级关系
+```
+Widget（抽象根）
+├── StatelessWidget / StatefulWidget       ← 业务层，只描述 UI
+├── ProxyWidget                            ← 代理类
+│   └── InheritedWidget                    ← 数据共享
+└── RenderObjectWidget                     ← 渲染层，直接操作 RenderObject
+    ├── LeafRenderObjectWidget             ← 无子节点
+    ├── SingleChildRenderObjectWidget      ← 一个子节点
+    └── MultiChildRenderObjectWidget       ← 多个子节点
+```
+#### 两个抽象方法
+-  `createRenderObject`：创建渲染对象
+```dart
+@override
+RenderObject createRenderObject(BuildContext context) {
+  // 返回的是一个渲染对象
+  return MyRenderObject(property: this.property);
+}
+```
+- `updateRenderObject`：更新渲染对象
+```dart
+@override
+void updateRenderObject(BuildContext context, MyRenderObject renderObject) {
+  // 渲染对象中的属性
+  renderObject.property = this.property;   // 同步新属性
+}
+```
+### RenderSliverSingleBoxAdapter
+
+Flutter **渲染层**的一个抽象基类，专门用于**只有一个 Box 子节点的自定义 Sliver**。
+**继承关系**：
+```
+RenderObject
+└── RenderSliver
+    └── RenderSliverSingleBoxAdapter          ← 抽象基类
+```
+**`RenderSliverSingleBoxAdapter`** 内部以及封装了`child` 属性、`setChildParentData`、`childMainAxisPosition` 等，**只需实现 `performLayout` 和 `paint`(有默认实现，可以不自定义实现)。**
+#### performLayout
+
+**实现基本思路：**
+```
+获取父级约束 -> 布局子节点 -> 计算自身尺寸/几何信息 -> 将信息返回给父级
+```
+
+**在performLayout中能够使用的一些变量(不管是在Sliver中还是RenderBox)：**
+1. **约束信息：使用contraints变量获取**
+	- BoxConstraints
+	- SliverConstraints
+2. 子节点的layout方法：进行子节点布局
+**接受两个参数**：
+
+| 类型          | 名称               | 含义                           |
+| ----------- | ---------------- | ---------------------------- |
+| Constraints | constraints      | 子节点的约束信息                     |
+| bool?       | `parentUsesSize` | 是否允许父级组件读取子组件的布局信息(默认为false) |
+3. `markNeedsLayout` 与 `relayoutBoundary` 
+	- markNeedsLayout：一个函数，表示子节点需要重新进行布局，并会不断向上扩大布局范围直到遇到布局边界。
+	- relayoutBoundary：确认重新布局的边界。一个 `RenderObject` 成为 `relayoutBoundary` 的条件（满足任一）：
+		- `parentUsesSize == false`（父级不依赖它的尺寸）。
+		- 父级约束是 tight 的（尺寸已确定）。
+		- 父级是 `RenderView`（根）。
+		- 显式调用 `markNeedsLayout` 时指定。
+4. geometry属性：保存子组件自身的几何信息。
+```dart
+geometry = SliverGeometry(
+	scrollExtent: layoutExtent,
+	paintOrigin: -overScroll,
+	paintExtent: paintExtent,
+	maxPaintExtent: paintExtent,
+	layoutExtent: layoutExtent,
+);
+```
+5. `ParentData`：挂在子级 `RenderObject` 上的数据，由父级在布局时写入、在绘制/hit test 时读取。
+**常见 `ParentData`：**
+
+|类|所属|存的字段|
+|---|---|---|
+|`BoxParentData`|`RenderBox`|`offset`（子级相对父级的位置）|
+|`FlexParentData`|`RenderFlex`|`flex`、`fit`|
+|`StackParentData`|`RenderStack`|`top`、`left`、`right`、`bottom`、`width`、`height`|
+|`SliverPhysicalParentData`|Sliver|`paintOffset`|
+|`SliverLogicalParentData`|Sliver|`layoutOffset`|
+```dart
+@override
+void performLayout() {
+  for (final child in getChildren()) {
+    child.layout(constraints);
+    final childParentData = child.parentData as BoxParentData;
+    childParentData.offset = Offset(x, y);   // 告诉子级画在哪
+  }
+}
+```
