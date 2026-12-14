@@ -55,6 +55,51 @@
 | SliverAppBar           | 对应 AppBar，主要是为了在 CustomScrollView 中使用。 |
 | SliverToBoxAdapter     | 一个适配器，可以将 RenderBox 适配为 Sliver         |
 | SliverPersistentHeader | 滑动到顶部时可以固定住                            |
+## SliverAppBar
+SliverAppBar 是 AppBar 的Sliver 版，大多数参数都相同。
+### 相关属性
+| 类型                       | 可选参数                      | 含义                                   |
+| ------------------------ | ------------------------- | ------------------------------------ |
+| Key?                     | key                       | 控件的唯一标识符                             |
+| Widget?                  | leading                   | 左侧前置控件（通常为返回按钮或菜单按钮）                 |
+| bool                     | automaticallyImplyLeading | 是否根据路由情况自动推断并添加 leading 控件（默认为 true） |
+| bool                     | pinned                    | 是否固定在滚动视图的顶部（默认为 false）              |
+| bool                     | floating                  | 是否在向下滑动时立即浮动显示（默认为 false）            |
+| bool                     | snap                      | 是否在浮动状态下快速吸附展开或收起（默认为 false）         |
+| double?                  | titleSpacing              | 标题周围的间距（默认为 16.0）                    |
+| bool?                    | centerTitle               | 标题是否居中显示                             |
+| Widget?                  | title                     | 中间标题控件                               |
+| List<Widget>?            | actions                   | 右侧操作按钮控件列表                           |
+| bool                     | automaticallyImplyActions | 是否自动推断并添加 actions 控件（默认为 true）       |
+| Widget?                  | flexibleSpace             | 灵活空间控件（通常用于实现可伸缩的背景）                 |
+| PreferredSizeWidget?     | bottom                    | 底部固定控件（通常为 TabBar）                   |
+| double?                  | elevation                 | 阴影高度（Z 轴）                            |
+| double?                  | scrolledUnderElevation    | 当内容滚动到其下方时的阴影高度                      |
+| Color?                   | shadowColor               | 阴影颜色                                 |
+| Color?                   | surfaceTintColor          | 表面叠加色调（用于 Material 3 的高度染色效果）        |
+| bool                     | forceElevated             | 是否强制显示阴影（即使没有内容滚动到其下方，默认为 false）     |
+| Color?                   | backgroundColor           | 背景颜色                                 |
+| Color?                   | foregroundColor           | 前景颜色（文本和图标的默认颜色）                     |
+| IconThemeData?           | iconTheme                 | 图标主题样式                               |
+| IconThemeData?           | actionsIconTheme          | 右侧操作按钮的图标主题样式                        |
+| bool                     | primary                   | 是否应用屏幕顶部状态栏的内边距（默认为 true）            |
+| bool                     | excludeHeaderSemantics    | 是否将标题排除在语义头部之外（默认为 false）            |
+| double?                  | collapsedHeight           | 收起状态下应用栏的高度                          |
+| double?                  | expandedHeight            | 展开状态下应用栏的高度                          |
+| bool                     | stretch                   | 是否在过度滚动时拉伸展开（默认为 false）              |
+| double                   | stretchTriggerOffset      | 触发拉伸回调的滚动偏移量（默认为 100.0）              |
+| Future<void> Function()? | onStretchTrigger          | 触发拉伸时的异步回调函数                         |
+| ShapeBorder?             | shape                     | 形状（边框及圆角等）                           |
+| double                   | toolbarHeight             | 工具栏的高度（默认为 kToolbarHeight 即 56.0）    |
+| double?                  | leadingWidth              | 左侧 leading 控件的宽度（默认为 56.0）           |
+| TextStyle?               | toolbarTextStyle          | 工具栏的默认文本样式                           |
+| TextStyle?               | titleTextStyle            | 标题的文本样式                              |
+| SystemUiOverlayStyle?    | systemOverlayStyle        | 系统状态栏样式（亮度等）                         |
+| bool                     | forceMaterialTransparency | 是否强制使用透明材质（默认为 false）                |
+| bool                     | useDefaultSemanticsOrder  | 是否使用默认的语义顺序（默认为 true）                |
+| Clip?                    | clipBehavior              | 内容溢出时的裁剪行为                           |
+| EdgeInsetsGeometry?      | actionsPadding            | 右侧操作按钮的内边距                           |
+
 ## SliverToBoxAdapter
 一个适配器，解决没有对应Sliver组件的组件在CustomScrollView使用问题，会将组件转化为一个Sliver。
 ### 相关属性
